@@ -61,7 +61,11 @@ a{color:var(--accent)}
 .partner .bubble{background:var(--card);border:1px solid var(--card-edge);border-radius:14px;padding:10px 14px;min-width:0;flex:1}
 .partner .who{font-family:var(--typed);font-size:13px;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
 .partner .say{margin:2px 0 0;font-size:18px}
-@media (prefers-reduced-motion:no-preference){.bubble.pop{animation:pop .35s ease}}
+@media (prefers-reduced-motion:no-preference){.bubble.pop{animation:pop .35s ease}.face.wob{animation:wob .5s ease}}
+@keyframes wob{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg)}60%{transform:rotate(10deg)}}
+button.face{border:none;cursor:pointer;padding:0}
+.face.away{opacity:.35}
+.hunchrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 @keyframes pop{from{transform:translateY(4px);opacity:.4}to{transform:none;opacity:1}}
 
 /* Tabs */
@@ -160,7 +164,7 @@ ul.plain li .txt{flex:1;min-width:0;overflow-wrap:anywhere}
   </header>
 
   <section class="partner" aria-live="polite">
-    <div class="face" aria-hidden="true">D</div>
+    <button class="face" id="dougie" aria-label="Poke Dougie">D</button>
     <div class="bubble" id="bubble">
       <div class="who">Your partner, Dougie</div>
       <p class="say" id="say">Right then, my dear. Who've we got today?</p>
@@ -206,7 +210,142 @@ const QUIPS = {
   people:["The whole Shore, all tangled up. Lovely.","Look at that web. Ya could knit a sweater with it."],
   idle:["Case cold as the harbour in February.","Take a break, dear. They'll still be a mystery tomorrow.","You'd find a needle in a haystack and tell me who knit the haystack."]
 };
-const pick = a => a[Math.floor(Math.random()*a.length)];
+const pick = a => { if(a.length < 2) return a[0]; const last = (document.getElementById("say") || {}).textContent; let x, n = 0; do { x = a[Math.floor(Math.random()*a.length)]; } while(x === last && ++n < 8); return x; };
+
+/* Things Dougie says when she pokes him */
+const POKES = [
+  "Some mauzy out today. Good day for sleuthin' indoors.",
+  "Did ya know half the Shore is related to the other half? The other half just won't admit it.",
+  "I once spent a whole wake figurin' out who the fella by the sandwiches was. The funeral director, as it turns out.",
+  "Rule number one: never trust a man who says he's 'just passin' through' Musquodoboit Harbour.",
+  "Rule number two: if they wave like they know ya, they know ya.",
+  "Rule number three: the Legion knows. The Legion always knows.",
+  "I'm not nosy, dear. I'm community-minded.",
+  "Every time somebody says 'ya wouldn't know 'em,' a private eye gets her wings.",
+  "My nan could place a stranger by the way they parked. That's the standard we're workin' to.",
+  "Kettle's on. Tea's not a clue, but it helps.",
+  "Some nice of ya to check on me. Now get back to work.",
+  "If I had a dollar for every 'cousin' on this Shore, I'd have a boat. A small one.",
+  "When in doubt, check the obituaries. Everybody's in there eventually. Present company excluded, God willing.",
+  "I'd tip me hat, but it's on backwards for thinkin'.",
+  "Out here ya don't say 'who are ya.' Ya say 'who's your father.' Same question, better manners.",
+  "Fog's rollin' in. Perfect detective weather.",
+  "I'm partial to a good Sunday drive. Ya see who's home and who's not.",
+  "They say ya can't know everybody. They never met you, dear."
+];
+const POKED_TOO_MUCH = ["Would ya stop pokin' me? I'm thinkin'.", "Poke me once more and I'm goin' for a Tim's.", "Right. That's it. I'm off for a double-double."];
+const AWAY = ["(Dougie's gone for a double-double. Back shortly.)", "(Still at Tim's. The lineup's out to the road.)", "(Dougie's chattin' with somebody in the parking lot. Could be a lead.)"];
+let pokes = [], awayUntil = 0;
+function wobble(){ const f = $("#dougie"); if(!f) return; f.classList.remove("wob"); void f.offsetWidth; f.classList.add("wob"); }
+$("#dougie").onclick = () => {
+  const now = Date.now();
+  if(now < awayUntil){ say(pick(AWAY)); return; }
+  $("#dougie").classList.remove("away");
+  pokes = pokes.filter(t => now - t < 6000); pokes.push(now); wobble();
+  if(pokes.length >= 7){ say(POKED_TOO_MUCH[2]); pokes = []; awayUntil = now + 20000; $("#dougie").classList.add("away");
+    setTimeout(() => { $("#dougie").classList.remove("away"); say("Back! Lineup was out to the road. Saw three people I couldn't place. Busy week ahead."); }, 20000); return; }
+  if(pokes.length === 6){ say(POKED_TOO_MUCH[1]); return; }
+  if(pokes.length === 4){ say(POKED_TOO_MUCH[0]); return; }
+  say(pick(POKES));
+};
+
+/* Greetings that notice the day, the hour and the season */
+function greeting(){
+  const d = new Date(), h = d.getHours(), m = d.getMonth(), day = d.getDate(), wd = d.getDay(), opts = [];
+  if(h >= 23 || h < 5) opts.push("Bit late for sleuthin', isn't it? Even the Mounties are in bed.", "Can't sleep either? Who was it, then?");
+  else if(h < 11) opts.push("Mornin', dear. Kettle's on. Who've we got?", "Up with the gulls, are we? Good. Fresh eyes.");
+  else if(h >= 17) opts.push("Evenin'. Supper dishes done? Let's get to work.");
+  if(wd === 0) opts.push("Sunday. Lots of faces at church this mornin'. Any ya couldn't place?");
+  if(wd === 5) opts.push("Friday! Fish and chips and a fresh case. Livin' the dream.");
+  if(m === 11 && day >= 24 && day <= 26) opts.push("Merry Christmas, detective! The whole family under one roof. Lots of material.", "Merry Christmas! Somebody at dinner will mention a name ya don't know. Be ready.");
+  else if(m === 11) opts.push("Christmas concert season. Every face in the county in one gym. Bring a notebook.", "December. Christmas cards are comin' in. Check the return addresses.");
+  if(m === 0 && day === 1) opts.push("Happy New Year! New year, new mysteries.");
+  if(m <= 2 || m === 11) opts.push("Storm comin', they say. Good. Nobody goes anywhere, so nobody new to figure out.");
+  if(m >= 5 && m <= 7) opts.push("Summer folk everywhere. Half of 'em from away, the other half from away originally.");
+  return opts.length && Math.random() < 0.7 ? pick(opts) : pick(QUIPS.start);
+}
+
+/* Reactions to words she types in clues, facts, notes and connections */
+const REACT = [
+  [/\bdougie\b/, ["Leave me out of this.", "I was nowhere near there. Check with my nan."]],
+  [/tim'?s|tim hortons|double.double/, ["The Tim's lineup. Best surveillance post on the Shore.", "Tim's, eh? Ya can learn a lot from a person's order."]],
+  [/sobeys|superstore|grocery|co.?op/, ["The grocery store. Where all the great mysteries begin.", "Always the cereal aisle. Nowhere to hide in the cereal aisle."]],
+  [/church|mass|parish|choir/, ["Church, eh? Check the bulletin. Everybody's in the bulletin sooner or later."]],
+  [/bingo/, ["Bingo! Nobody keeps secrets at bingo. Too much excitement."]],
+  [/legion/, ["The Legion. They know. They always know."]],
+  [/wake|funeral|obit/, ["A wake! The finest gatherin' of information known to science.", "Read the obituary right to the end, dear. The 'predeceased by' is where the gold is."]],
+  [/wedding|married|bride|groom/, ["A weddin'! Check who sat at which table. Tells ya everything."]],
+  [/hockey|rink|arena/, ["The rink. Half the Shore's in those stands every Saturday."]],
+  [/fire ?hall|firefighter|fire department/, ["Fire hall. Ask about the breakfast. Everybody goes to the breakfast."]],
+  [/lobster|fish|wharf|boat/, ["Fishin' family? Ask whose boat. Out here a boat's as good as a last name."]],
+  [/alberta|fort mac|ontario|toronto|out west/, ["Out west, was it? Half the Shore's been to Fort Mac and back.", "From away! Well, that explains the shoes."]],
+  [/cousin/, ["A cousin. Course it's a cousin. It's always a cousin."]],
+  [/dog|cat|corgi|lab\b/, ["Remember the dog, dear. People forget faces, but never a good dog."]],
+  [/truck|car|van/, ["The vehicle! Plates, colour, bumper stickers. A truck tells ya everything."]],
+  [/teacher|school|grade/, ["A teacher? Check the old yearbooks. Those perms don't lie."]],
+  [/hair|perm|beard|mustache|moustache/, ["Ya never forget hair like that. Good clue."]],
+  [/dead|died|passed/, ["God rest 'em. Still, it narrows things down."]]
+];
+function react(text){
+  const t = String(text || "").toLowerCase();
+  if(!t) return "";
+  for(const [re, lines] of REACT){ if(re.test(t)) return pick(lines); }
+  return "";
+}
+function nameReact(name){
+  const n = String(name).trim();
+  if(/^(mac|mc)/i.test(n.split(/\s+/).pop() || "")) return "Another Mac! Half the Shore's a Mac-somethin'.";
+  if(/^(the )?(guy|fella|man|woman|lady|girl|boy|young)\b/i.test(n)) return pick(["'" + n + "'. Very specific. We'll crack it.", "A mystery person. Just how I like 'em."]);
+  return "";
+}
+
+/* Dougie's hunches: confident, specific and completely made up */
+const SURNAMES = ["Myers", "Conrad", "Webber", "Mosher", "Gaetz", "Hiltz", "Kent", "Bellefontaine", "Day", "Turner"];
+const HUNCHES = [
+  "I'd bet my good rubber boots {a} is a second cousin on the {s} side.",
+  "{a}? I've a feelin' they sold your uncle that boat with the leak.",
+  "Mark my words, {a} and {b} were in the same Grade 6 Christmas concert. Shepherds, both of 'em.",
+  "My gut says {a} married in from away. Ontario, probably. They always are.",
+  "{a} is somebody's daughter-in-law's sister. I've no proof. I just feel it in me knees.",
+  "Follow the casserole, dear. Whoever brought the casserole knows somethin'.",
+  "I'd say {a} used to drive the school bus. I'd put money on it. Not a lot of money.",
+  "{a} and {b}? Same bowlin' league, 1994. I'd stake me reputation on it. What's left of it.",
+  "It's the {s} crowd. It's always the {s} crowd. Don't ask me how I know.",
+  "{a} has a brother out west. Everybody has a brother out west.",
+  "Here's my theory: {a} is the one who brings squares to every wake and never signs the guest book.",
+  "I had a dream about {a} last night. They were sellin' tickets for a fifty-fifty. Make of that what ya will."
+];
+function hunch(c){
+  const ppl = c.personIds.map(person).filter(Boolean);
+  if(!ppl.length) return "Can't have a hunch with nobody on the board, dear. Add somebody first.";
+  const a = pick(ppl).name, others = ppl.filter(p => p.name !== a), b = others.length ? pick(others).name : "your Aunt Shirley";
+  return pick(HUNCHES).replace(/\{a\}/g, a).replace(/\{b\}/g, b).replace(/\{s\}/g, pick(SURNAMES));
+}
+
+/* Milestones: once per threshold */
+function milestone(kind){
+  const solved = S.cases.filter(c => c.status === "solved" && !c.example).length;
+  const facts = S.people.reduce((n, p) => n + p.facts.length, 0), ppl = S.people.filter(p => !p.example).length;
+  S.ms = S.ms || {};
+  const hit = (key, line) => { if(S.ms[key]) return ""; S.ms[key] = true; save(); return line; };
+  if(kind === "solve"){
+    if(solved >= 25) return hit("s25", "Twenty-five cases! I'm callin' ya Chief Inspector of the Eastern Shore from now on.");
+    if(solved >= 10) return hit("s10", "Ten cases closed! The Mounties called. They want tips.");
+    if(solved >= 5) return hit("s5", "Five cases solved! They'll be namin' a wharf after ya.");
+    if(solved >= 1) return hit("s1", "Your first case closed! I'll have a badge made up.");
+    return "";
+  }
+  if(ppl >= 50) return hit("p50", "Fifty people in the files! Ya know more folks than the post office.");
+  if(ppl >= 20) return hit("p20", "Twenty people in the files. You're basically the phone book now.");
+  if(facts >= 50) return hit("f50", "Fifty facts on file! The Chronicle Herald should hire ya.");
+  if(facts >= 10) return hit("f10", "Ten facts on file! That's a proper dossier, that is.");
+  return "";
+}
+
+/* If she goes quiet on a case for a few minutes, Dougie pipes up */
+let idleTimer = null;
+function resetIdle(){ clearTimeout(idleTimer); idleTimer = setTimeout(() => { if(view.name === "case" && document.visibilityState === "visible" && Date.now() > awayUntil) say(pick(QUIPS.idle)); }, 4*60*1000); }
+["click","keydown","touchstart"].forEach(ev => document.addEventListener(ev, resetIdle, {passive:true}));
 function say(text){ const b = $("#bubble"); $("#say").textContent = text; b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
 
 /* ---------- Data ---------- */
@@ -470,6 +609,7 @@ function caseView(c){
       <h2 class="sec">Clues</h2>
       ${c.clues.length ? `<ul class="plain">${c.clues.map((t,i) => `<li><span class="txt">${esc(t)}</span><button class="x" data-delclue="${i}" aria-label="Remove clue">×</button></li>`).join("")}</ul>` : `<p class="muted">What do you remember? Clothes, who they mentioned, what they asked about.</p>`}
       <form class="row" id="addclue"><input id="clue" placeholder="e.g. Asked about the new church hall"><button class="btn" type="submit">Add clue</button></form>
+      ${c.status !== "solved" ? `<div class="hunchrow"><button class="btn ghost small" id="hunch">Ask Dougie for a hunch</button><span class="muted" style="font-size:14px">Not evidence. Not even close.</span></div>` : ""}
     </section>
 
     <section class="panel">
@@ -533,21 +673,22 @@ function summary(c){
 function bindCase(c){
   const redo = () => { save(); render(); };
   bindNav(); bindWeb();
-  $("#addclue").onsubmit = e => { e.preventDefault(); const v = $("#clue").value.trim(); if(!v) return; c.clues.push(v); redo(); say(pick(QUIPS.clue)); $("#clue").focus(); };
+  $("#addclue").onsubmit = e => { e.preventDefault(); const v = $("#clue").value.trim(); if(!v) return; c.clues.push(v); redo(); say(react(v) || pick(QUIPS.clue)); $("#clue").focus(); };
+  const hb = $("#hunch"); if(hb) hb.onclick = () => { say(hunch(c)); wobble(); };
   $("#addperson").onsubmit = e => { e.preventDefault(); const n = $("#pname").value.trim(); if(!n) return;
     const match = S.people.find(p => !c.personIds.includes(p.id) && (norm(p.name) === norm(n) || p.aka.some(a => norm(a) === norm(n))));
     if(match){ c.personIds.push(match.id); redo(); say(`Well now, look who's back. ${match.name} is already in your files, so I pulled their file in.`); return; }
     const p = {id:uid(), name:n, aka:[], note:$("#pnote").value.trim(), facts:[]};
-    S.people.push(p); c.personIds.push(p.id); redo(); say(pick(QUIPS.person)); };
+    S.people.push(p); c.personIds.push(p.id); redo(); say(milestone() || nameReact(n) || react(p.note) || pick(QUIPS.person)); };
   const bi = $("#bringin"); if(bi) bi.onsubmit = e => { e.preventDefault(); const id = $("#bring").value; if(!id) return; c.personIds.push(id); redo(); say(pick(QUIPS.bringin)); };
   const al = $("#addlink"); if(al) al.onsubmit = e => { e.preventDefault(); const a = $("#la").value, b = $("#lb").value, l = $("#ll").value.trim();
     if(a === b){ say("Connecting someone to themselves? Even out here that's a stretch, dear."); return; }
-    if(!l) return; S.links.push({id:uid(), a, b, label:l}); redo(); say(pick(QUIPS.link)); };
+    if(!l) return; S.links.push({id:uid(), a, b, label:l}); redo(); say(react(l) || pick(QUIPS.link)); };
   $$("[data-delclue]").forEach(b => b.onclick = () => { c.clues.splice(+b.dataset.delclue,1); redo(); say(pick(QUIPS.remove)); });
   $$("[data-dellink]").forEach(b => b.onclick = () => { S.links = S.links.filter(l => l.id !== b.dataset.dellink); redo(); });
   $$("[data-unboard]").forEach(b => b.onclick = () => { c.personIds = c.personIds.filter(id => id !== b.dataset.unboard); redo(); say("Off the board. They're still in your files if ya need 'em."); });
   $("#verdict").oninput = e => { c.verdict = e.target.value; save(); };
-  const s = $("#solve"); if(s) s.onclick = () => { c.verdict = $("#verdict").value; c.status = "solved"; redo(); say(pick(QUIPS.solve)); };
+  const s = $("#solve"); if(s) s.onclick = () => { c.verdict = $("#verdict").value; c.status = "solved"; redo(); say(milestone("solve") || pick(QUIPS.solve)); wobble(); };
   const r = $("#reopen"); if(r) r.onclick = () => { c.status = "open"; redo(); say(pick(QUIPS.reopen)); };
   $("#copy").onclick = () => copyText(summary(c), () => { $("#copied").hidden = false; say("Spread the word. Gently."); });
   const d = $("#del"); if(d) d.onclick = () => { confirmKey = "case"; render(); };
@@ -591,7 +732,7 @@ function bindPeople(){
   const pf = $("#pfilter");
   pf.oninput = e => { peopleFilter = e.target.value; const pos = e.target.selectionStart; render(); const n = $("#pfilter"); n.focus(); try{ n.setSelectionRange(pos,pos); }catch(err){} };
   $("#newperson").onsubmit = e => { e.preventDefault(); const n = $("#np-name").value.trim(); if(!n) return;
-    const p = {id:uid(), name:n, aka:[], note:$("#np-note").value.trim(), facts:[]}; S.people.push(p); save(); go({name:"person", id:p.id}); say(pick(QUIPS.person)); };
+    const p = {id:uid(), name:n, aka:[], note:$("#np-note").value.trim(), facts:[]}; S.people.push(p); save(); go({name:"person", id:p.id}); say(milestone() || nameReact(n) || pick(QUIPS.person)); };
 }
 
 /* ---------- Person ---------- */
@@ -670,11 +811,11 @@ function bindPerson(p){
     say(pick(QUIPS.unmask).replace("{old}", old).replace("{new}", n)); };
   $("#pnote2").oninput = e => { p.note = e.target.value; save(); };
   $("#addfact").onsubmit = e => { e.preventDefault(); const t = $("#ftext").value.trim(); if(!t) return;
-    p.facts.push({id:uid(), text:t, source:$("#fsrc").value.trim(), added:today()}); redo(); say(pick(QUIPS.fact)); };
+    p.facts.push({id:uid(), text:t, source:$("#fsrc").value.trim(), added:today()}); redo(); say(milestone() || react(t) || pick(QUIPS.fact)); };
   $$("[data-delfact]").forEach(b => b.onclick = () => { p.facts = p.facts.filter(f => f.id !== b.dataset.delfact); redo(); });
   $$("[data-dellink]").forEach(b => b.onclick = () => { S.links = S.links.filter(l => l.id !== b.dataset.dellink); redo(); });
   const al = $("#addlink2"); if(al) al.onsubmit = e => { e.preventDefault(); const o = $("#lo").value, l = $("#ll2").value.trim(); if(!l) return;
-    S.links.push({id:uid(), a:p.id, b:o, label:l}); redo(); say(pick(QUIPS.link)); };
+    S.links.push({id:uid(), a:p.id, b:o, label:l}); redo(); say(react(l) || pick(QUIPS.link)); };
   const tc = $("#tocase"); if(tc) tc.onsubmit = e => { e.preventDefault(); const c = S.cases.find(x => x.id === $("#tc").value); if(!c) return; c.personIds.push(p.id); redo(); say(pick(QUIPS.bringin)); };
   const m = $("#merge"); if(m) m.onclick = () => { mergeChoice = $("#mergewith").value; confirmKey = "merge"; render(); };
   const mn = $("#mergeno"); if(mn) mn.onclick = () => { confirmKey = null; mergeChoice = null; render(); };
@@ -788,7 +929,7 @@ function bindSettings(){
 }
 
 applySize();
-say(pick(QUIPS.start));
+say(greeting());
 render();
 startSync();
 if("serviceWorker" in navigator && location.protocol === "https:"){ window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {})); }
