@@ -66,11 +66,31 @@ a{color:var(--accent)}
 button.face{border:none;cursor:pointer;padding:0}
 .face.away{opacity:.35}
 .hunchrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* Guided tour */
+.tour{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--card);border-top:3px solid var(--accent);box-shadow:0 -6px 24px rgba(0,0,0,.18);
+  padding:14px max(16px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px))}
+.tour .in{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.tour .top{display:flex;gap:12px;align-items:flex-start}
+.tour .face{flex:none;width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-family:var(--display);font-size:18px}
+.tour p{margin:0;font-size:18px;line-height:1.4}
+.tour .step{font-family:var(--typed);font-size:13px;color:var(--muted);letter-spacing:.06em}
+.tour .btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tour .btns .skip{margin-left:auto}
+.spot{outline:3px solid var(--stamp)!important;outline-offset:4px;border-radius:6px}
+@media (prefers-reduced-motion:no-preference){.spot{animation:spot 1.4s ease-in-out infinite}}
+@keyframes spot{50%{outline-color:transparent}}
+/* Help */
+.help-list{display:flex;flex-direction:column;gap:6px}
+.help-list details{border:1px solid var(--line);border-radius:6px;background:var(--field)}
+.help-list summary{padding:12px 14px;font-size:17px;color:var(--ink);font-weight:700;min-height:44px}
+.help-list .ans{padding:0 14px 14px;display:flex;flex-direction:column;gap:6px}
+.help-list ol,.help-list ul{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:4px}
+.help-list p{margin:0}
 @keyframes pop{from{transform:translateY(4px);opacity:.4}to{transform:none;opacity:1}}
 
 /* Tabs */
-.tabs{display:flex;gap:4px;border-bottom:2px solid var(--card-edge)}
-.tab{background:none;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;padding:8px 18px;
+.tabs{display:flex;gap:2px;border-bottom:2px solid var(--card-edge);overflow-x:auto;scrollbar-width:none}
+.tab{flex:none;background:none;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;padding:8px 13px;
   font-family:var(--typed);font-size:16px;letter-spacing:.06em;color:var(--muted);margin-bottom:-2px}
 .tab[aria-selected="true"]{background:var(--card);border-color:var(--card-edge);color:var(--ink);border-bottom:2px solid var(--card)}
 
@@ -174,12 +194,21 @@ ul.plain li .txt{flex:1;min-width:0;overflow-wrap:anywhere}
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-cases" data-tab="cases">Cases</button>
     <button class="tab" role="tab" id="tab-people" data-tab="people">People</button>
+    <button class="tab" role="tab" id="tab-help" data-tab="help">Help</button>
     <button class="tab" role="tab" id="tab-settings" data-tab="settings">Settings</button>
   </nav>
 
   <main id="app"></main>
 
+
   <p class="foot" id="syncline">Your files are saved on this device.</p>
+</div>
+
+<div class="tour" id="tour" hidden role="dialog" aria-label="Tour with Dougie">
+  <div class="in">
+    <div class="top"><div class="face" aria-hidden="true">D</div><div><div class="step" id="tourstep"></div><p id="tourtext"></p></div></div>
+    <div class="btns"><button class="btn ghost small" id="tourback">Back</button><button class="btn" id="tournext">Next</button><button class="btn ghost small skip" id="tourskip">End the tour</button></div>
+  </div>
 </div>
 
 <script>
@@ -462,7 +491,7 @@ setInterval(showSync, 60000);
 const SIZES = [{k:"normal",z:1,label:"Regular"},{k:"large",z:1.15,label:"Large"},{k:"xl",z:1.3,label:"Extra large"}];
 let textSize = "normal";
 try{ textSize = localStorage.getItem("espe-textsize") || "normal"; }catch(e){}
-function applySize(){ const s = SIZES.find(x => x.k === textSize) || SIZES[0]; $(".wrap").style.zoom = s.z; }
+function applySize(){ const s = SIZES.find(x => x.k === textSize) || SIZES[0]; $(".wrap").style.zoom = s.z; $("#tour").style.zoom = s.z; if(tourOn()) padForTour(); }
 function setSize(k){ textSize = k; try{ localStorage.setItem("espe-textsize", k); }catch(e){} applySize(); if(view.name === "settings") render(); }
 $("#sizebtn").onclick = () => { const i = SIZES.findIndex(x => x.k === textSize); const n = SIZES[(i+1) % SIZES.length]; setSize(n.k); say(n.k === "normal" ? "Back to regular print." : n.k === "large" ? "Bit bigger. Easier on the eyes." : "Big print! Like the bingo cards."); };
 const person = id => S.people.find(p => p.id === id);
@@ -477,14 +506,16 @@ function go(v){ navStack.push(view); view = v; confirmKey = null; render(); wind
 function back(){ view = navStack.pop() || {name:"cases"}; confirmKey = null; render(); window.scrollTo(0,0); }
 $$(".tab").forEach(t => t.onclick = () => { navStack = []; view = {name:t.dataset.tab}; confirmKey = null; render(); window.scrollTo(0,0); if(t.dataset.tab === "people") say(pick(QUIPS.people)); });
 
-function render(){
-  const tab = (view.name === "people" || view.name === "person") ? "people" : view.name === "settings" ? "settings" : "cases";
+function render(){ renderView(); applyTour(); }
+function renderView(){
+  const tab = (view.name === "people" || view.name === "person") ? "people" : view.name === "settings" ? "settings" : view.name === "help" ? "help" : "cases";
   $$(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.tab === tab));
   const app = $("#app");
   if(view.name === "case"){ const c = S.cases.find(x => x.id === view.id); if(c){ app.innerHTML = caseView(c); bindCase(c); return; } }
   if(view.name === "person"){ const p = person(view.id); if(p){ app.innerHTML = personView(p); bindPerson(p); return; } }
   if(view.name === "people"){ app.innerHTML = peopleView(); bindPeople(); return; }
   if(view.name === "settings"){ app.innerHTML = settingsView(); bindSettings(); return; }
+  if(view.name === "help"){ app.innerHTML = helpView(); bindHelp(); return; }
   view = {name:"cases"}; app.innerHTML = listView(); bindList();
 }
 function bindNav(){
@@ -929,9 +960,107 @@ function bindSettings(){
 }
 
 applySize();
+/* ---------- Guided tour with Dougie ---------- */
+var tourStep = -1, tourScrolled = -1;
+function tourOn(){ return tourStep >= 0; }
+function to(v){ navStack = []; view = v; confirmKey = null; renderView(); }
+function tourCase(){ const c = S.cases.find(x => x.id === "ex1") || S.cases.find(x => x.status !== "solved") || S.cases[0]; to(c ? {name:"case", id:c.id} : {name:"cases"}); return c; }
+function tourPerson(){ const c = S.cases.find(x => x.id === "ex1") || S.cases[0]; const id = (c && c.personIds.find(person)) || (S.people[0] && S.people[0].id); to(id ? {name:"person", id} : {name:"people"}); }
+const TOUR = [
+  {go:() => to({name:"cases"}), t:"#dougie", h:"Hi there! I'm Dougie, your partner. Let me show you around. It takes about two minutes. Tap Next when you're ready."},
+  {go:() => to({name:"cases"}), t:"#newcase", h:"Every mystery is a case. When you see somebody you can't place, type who it was and where you saw them, then tap Open the file."},
+  {go:() => to({name:"cases"}), t:".cards", h:"Your cases show up here. I've put in two pretend ones so you can see how it works. Let's open one."},
+  {go:() => tourCase(), t:"#addclue", h:"This is a case file. Write down everything you remember as clues: what they wore, who they mentioned, what they asked you. Type in the box, then tap Add clue."},
+  {go:() => tourCase(), t:"#addperson", h:"Put people on the board: the mystery person, plus anybody they mentioned. No name yet? Use a description, like 'Lady with the Corgi'."},
+  {go:() => tourCase(), t:".web", h:"The web shows how everybody's connected. Under it, pick two people, type how they're connected (like 'sister' or 'married into'), and tap Connect."},
+  {go:() => tourPerson(), t:".head .chips", h:"Tap anybody's name to open their file. These buttons search obituaries, funeral homes and local news for that name."},
+  {go:() => tourPerson(), t:"#rename", h:"Figured out who they are? Type their real name here and tap Update name. I'll keep the old description too, so you can still find them."},
+  {go:() => tourPerson(), t:"#addfact", h:"Write down anything you find out, and where you found it. You can paste a web link, or just write 'Linda told me'."},
+  {go:() => tourCase(), t:"#verdict", h:"Solved it? Write who it was here, then tap Case closed! It moves to your Solved pile. Some good feeling, that."},
+  {go:() => to({name:"people"}), t:".web", h:"The People tab shows everybody in your files and how they all connect, across every case. Tap a dot to open that person."},
+  {go:() => to({name:"settings"}), t:"#savebackup", h:"Once a month or so, tap Save backup file and email it to yourself. If your phone ever goes in the harbour, your cases are safe."},
+  {go:() => to({name:"cases"}), t:"#sizebtn", h:"Writing too small? Tap this button to make it bigger. Tap again for bigger still."},
+  {go:() => to({name:"help"}), t:"#helptop", h:"That's the lot! Forget how something works? Tap Help. When you're ready, clear out my pretend cases in Settings and start your own. Happy sleuthing!"}
+];
+function padForTour(){ const t = $("#tour"); document.body.style.paddingBottom = tourOn() ? (t.getBoundingClientRect().height + 24) + "px" : ""; }
+function applyTour(){
+  $$(".spot").forEach(e => e.classList.remove("spot"));
+  const card = $("#tour");
+  if(!tourOn()){ card.hidden = true; padForTour(); return; }
+  const st = TOUR[tourStep];
+  card.hidden = false;
+  $("#tourstep").textContent = `STEP ${tourStep+1} OF ${TOUR.length}`;
+  $("#tourtext").textContent = st.h;
+  $("#tourback").hidden = tourStep === 0;
+  $("#tournext").textContent = tourStep === TOUR.length-1 ? "Finish" : "Next";
+  padForTour();
+  const el = $(st.t);
+  if(el){ el.classList.add("spot");
+    if(tourScrolled !== tourStep){ tourScrolled = tourStep; requestAnimationFrame(() => { try{ el.scrollIntoView({block:"center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); }catch(e){ el.scrollIntoView(); } }); } }
+}
+function showStep(i){ tourStep = i; tourScrolled = -1; TOUR[i].go(); applyTour(); }
+function startTour(){ showStep(0); say("Right then. Follow me, dear."); }
+function endTour(done){
+  tourStep = -1; try{ localStorage.setItem("espe-toured", "1"); }catch(e){}
+  applyTour(); say(done ? "Ya passed trainin'. Badge is in the mail. Not really. But in spirit." : "No bother. The tour's under Help if ya want it later.");
+}
+$("#tournext").onclick = () => { if(tourStep >= TOUR.length-1) endTour(true); else showStep(tourStep+1); };
+$("#tourback").onclick = () => { if(tourStep > 0) showStep(tourStep-1); };
+$("#tourskip").onclick = () => endTour(false);
+window.addEventListener("resize", () => { if(tourOn()) padForTour(); });
+
+/* ---------- Help ---------- */
+const HELP = [
+  ["Start a new case", `<ol><li>Tap <strong>Cases</strong> at the top.</li><li>In <em>Open a new case</em>, type who you saw, like "Man at the post office".</li><li>Type where you saw them.</li><li>Tap <strong>Open the file</strong>.</li></ol>`],
+  ["Write down a clue", `<ol><li>Open the case.</li><li>Under <em>Clues</em>, type what you remember in the box.</li><li>Tap <strong>Add clue</strong>. Add as many as you like.</li></ol><p>Made a mistake? Tap the <strong>×</strong> beside a clue to remove it.</p>`],
+  ["Add a person to a case", `<ol><li>Open the case and find <em>People on the board</em>.</li><li>Type their name, or a description if you don't know it yet.</li><li>Tap <strong>Add new</strong>.</li></ol><p>Somebody who's already in another case? Choose them from the list under it and tap <strong>Bring in from the files</strong>.</p>`],
+  ["Give someone their real name", `<ol><li>Tap the person's name to open their file.</li><li>Under <em>Who is it, really?</em>, type the real name.</li><li>Tap <strong>Update name</strong>.</li></ol><p>The old description stays underneath, crossed out, so you can still find them.</p>`],
+  ["Write down something I found out", `<ol><li>Open the person's file.</li><li>Under <em>What we know</em>, type what you found.</li><li>In the second box, write where it came from. You can paste a web link, or write something like "Linda told me".</li><li>Tap <strong>Add to file</strong>.</li></ol>`],
+  ["Connect two people", `<ol><li>Open a case with at least two people on the board.</li><li>Under <em>The web</em>, pick the first person and the second person.</li><li>Type how they're connected, like "sister-in-law".</li><li>Tap <strong>Connect</strong>.</li></ol><p>The arrow points from the first person to the second. So "Brenda → Kevin: sister" means Brenda is Kevin's sister.</p>`],
+  ["Look someone up in the obituaries", `<ol><li>Open the person's file.</li><li>Tap <strong>Obituaries</strong>, <strong>Funeral homes</strong> or <strong>Local news</strong> under their name.</li></ol><p>It opens a search in your web browser. When you're done, come back to this app.</p>`],
+  ["Close a case", `<ol><li>Open the case and scroll to <em>The verdict</em>.</li><li>Write who it was.</li><li>Tap <strong>Case closed!</strong></li></ol><p>Changed your mind? Open it again and tap <strong>Reopen case</strong>.</p>`],
+  ["See everybody at once", `<p>Tap <strong>People</strong> at the top. You'll see everyone in your files and how they connect. Tap a dot or a name to open their file. Use the search box to find someone.</p>`],
+  ["Make the writing bigger", `<p>Tap the <strong>AA</strong> button at the top right. Each tap makes it bigger, then back to normal.</p>`],
+  ["Put the app on my home screen", `<p><strong>iPhone or iPad:</strong></p><ol><li>Open easternshorepi.ca in Safari.</li><li>Tap the <strong>Share</strong> button (a square with an arrow pointing up). On newer iPhones, tap the <strong>•••</strong> button first.</li><li>Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li></ol><p><strong>Android:</strong></p><ol><li>Open easternshorepi.ca in Chrome.</li><li>Tap the <strong>⋮</strong> menu at the top right.</li><li>Tap <strong>Add to home screen</strong> or <strong>Install app</strong>.</li></ol><p>Then open the app from its icon, the magnifying glass with PI in it.</p>`],
+  ["Save a backup", `<ol><li>Tap <strong>Settings</strong> at the top.</li><li>Tap <strong>Save backup file</strong>.</li><li>Email that file to yourself so it's safe.</li></ol><p>Do this once a month or so.</p>`],
+  ["Move my cases to my iPad or computer", `<ol><li>On your phone, save a backup (see above) and email it to yourself.</li><li>On the iPad or computer, open the email and save the attached file.</li><li>Open this app there, tap <strong>Settings</strong>, then <strong>Choose file</strong> under <em>Restore from a backup</em>, and pick that file.</li><li>Tap <strong>Restore</strong>, then <strong>Yes, restore it</strong>.</li></ol><p>Restoring replaces whatever was on that device, so do it before you start new cases there.</p>`],
+  ["Get rid of the pretend cases", `<p>Tap <strong>Settings</strong>, scroll to <em>Example cases</em>, tap <strong>Clear the examples</strong>, then <strong>Yes, clear them</strong>.</p>`]
+];
+const TROUBLE = [
+  ["My cases are gone!", `<p>Don't panic. Your cases are saved in the app on each device separately.</p><ul><li>Check you're on the same phone or iPad you used before.</li><li>On an iPhone, open the app from its home screen icon, not from Safari. They keep separate files.</li><li>If they're truly gone, restore your latest backup from Settings.</li></ul><p>To keep them safe, don't clear your browser's history or "website data".</p>`],
+  ["I deleted something by mistake", `<p>Clues, facts and connections go as soon as you tap the ×. Your last backup still has them: restore it from Settings. Anything you added since that backup would be lost, so only do this for something important.</p>`],
+  ["The app looks old or isn't working right", `<p>Close the app completely and open it again. That picks up the latest version.</p>`],
+  ["Dougie won't talk to me", `<p>Did you poke him too many times? He's gone for a double-double. He'll be back in 20 seconds.</p>`]
+];
+function helpView(){
+  const list = items => items.map(([q,a]) => `<details><summary>${q}</summary><div class="ans">${a}</div></details>`).join("");
+  return `<div class="stack">
+    <section class="panel" id="helptop">
+      <h2 class="sec">Help</h2>
+      <p class="help">New here, or forgot how it all works? Dougie can walk you through it, step by step.</p>
+      <div class="row"><button class="btn" id="helptour">Take the tour with Dougie</button></div>
+    </section>
+    <section class="panel">
+      <h2 class="sec">How do I…</h2>
+      <p class="help">Tap a question to see the steps.</p>
+      <div class="help-list">${list(HELP)}</div>
+    </section>
+    <section class="panel">
+      <h2 class="sec">Something's not right</h2>
+      <div class="help-list">${list(TROUBLE)}</div>
+    </section>
+    <section class="panel">
+      <h2 class="sec">Still stuck?</h2>
+      <p class="help">Call your tech support department: Pat. He built this, so it's his fault.</p>
+    </section>
+  </div>`;
+}
+function bindHelp(){ $("#helptop") && ($("#helptour").onclick = startTour); }
+
 say(greeting());
 render();
 startSync();
+try{ if(!localStorage.getItem("espe-toured") && S.cases.some(c => c.example)) setTimeout(startTour, 700); }catch(e){}
 if("serviceWorker" in navigator && location.protocol === "https:"){ window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {})); }
 </script>
 
